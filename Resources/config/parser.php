@@ -20,8 +20,10 @@ use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\ChainNode
 use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\CustomUrlNodeParser;
 use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\PageNodeParser;
 use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\PropertyNodeParser;
+use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\SmartContentDefaultNodeParser;
 use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Parser\SnippetAreaNodeParser;
 use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Resolver\PropertyValueResolver;
+use Sulu\Bundle\PhpcrMigrationBundle\PhpcrMigration\Application\Resolver\SmartContentDefaultValueResolver;
 use Symfony\Component\DependencyInjection\Reference;
 
 return static function(ContainerConfigurator $container) {
@@ -46,6 +48,21 @@ return static function(ContainerConfigurator $container) {
             new Reference('property_accessor'),
             new Reference('sulu_phpcr_migration.locale_extractor'),
             new Reference('sulu_phpcr_migration.property_value_resolver'),
+        ])
+        ->tag('sulu_phpcr_migration.node_parser');
+
+    $services->set('sulu_phpcr_migration.smart_content_default_value_resolver', SmartContentDefaultValueResolver::class)
+        ->args([
+            new Reference('sulu_admin.form_metadata_provider'),
+            tagged_iterator('sulu_content.smart_content_provider', indexAttribute: 'type', defaultIndexMethod: 'getType'),
+            '%sulu_admin.templates.configuration%',
+            service('logger')->nullOnInvalid(),
+        ]);
+
+    $services->set('sulu_phpcr_migration.smart_content_default_parser', SmartContentDefaultNodeParser::class)
+        ->args([
+            new Reference('sulu_phpcr_migration.locale_extractor'),
+            new Reference('sulu_phpcr_migration.smart_content_default_value_resolver'),
         ])
         ->tag('sulu_phpcr_migration.node_parser');
 
