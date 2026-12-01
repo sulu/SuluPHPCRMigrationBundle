@@ -61,6 +61,10 @@ final class PropertyValueResolver
             return $this->formatDate($value, self::DATE_FIELD_FORMATS[$fieldType]);
         }
 
+        if ('number' === $fieldType && \is_string($value)) {
+            return $this->parseNumber($value);
+        }
+
         if (!\is_string($value) || '' === $value || '0' === $value) {
             return $value;
         }
@@ -104,6 +108,34 @@ final class PropertyValueResolver
         );
 
         return $smartContent;
+    }
+
+    /**
+     * Sulu 2 stores the text of a number field as entered, e.g. "11,90 €", while the number field of Sulu 3
+     * only accepts a number. Text without a number is kept, because dropping it would lose content.
+     */
+    private function parseNumber(string $value): int|float|string|null
+    {
+        if ('' === \trim($value)) {
+            return null;
+        }
+
+        $number = \preg_replace('/[^\d,.\-]/', '', $value) ?? '';
+        $decimalSeparator = \max((int) \strrpos($number, ','), (int) \strrpos($number, '.'));
+        $separatorCount = \substr_count($number, ',') + \substr_count($number, '.');
+
+        // A single separator or the last of two different ones is the decimal separator, any other is a thousands separator
+        if (1 === $separatorCount || ($separatorCount > 1 && \str_contains($number, ',') && \str_contains($number, '.'))) {
+            $number = \str_replace([',', '.'], '', \substr($number, 0, $decimalSeparator)) . '.' . \substr($number, $decimalSeparator + 1);
+        } else {
+            $number = \str_replace([',', '.'], '', $number);
+        }
+
+        if (!\is_numeric($number)) {
+            return $value;
+        }
+
+        return \str_contains($number, '.') ? (float) $number : (int) $number;
     }
 
     private function formatDate(mixed $value, string $format): mixed
