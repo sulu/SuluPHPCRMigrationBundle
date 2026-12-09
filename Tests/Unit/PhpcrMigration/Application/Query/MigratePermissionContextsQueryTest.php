@@ -47,6 +47,7 @@ final class MigratePermissionContextsQueryTest extends TestCase
         $this->connection->executeStatement(Argument::cetera())->willReturn(0);
 
         $this->repository = $this->prophesize(EntityRepositoryInterface::class);
+        $this->repository->tableExists('ac_activities')->willReturn(false);
 
         $this->query = new MigratePermissionContextsQuery($this->repository->reveal());
     }
@@ -96,6 +97,46 @@ final class MigratePermissionContextsQueryTest extends TestCase
 
         $this->connection
             ->executeStatement(Argument::any(), Argument::withEntry('newContext', 'sulu.webspaces.example.snippet-areas'))
+            ->shouldNotHaveBeenCalled();
+    }
+
+    public function testActivitySecurityContextsAreRenamed(): void
+    {
+        $this->repository->tableExists('ac_activities')->willReturn(true);
+        $this->connection
+            ->fetchFirstColumn(Argument::containingString('FROM ac_activities'), Argument::any())
+            ->willReturn([
+                'sulu.modules.articles',
+                'sulu.modules.articles_product',
+                'sulu.global.snippets',
+                'sulu.webspaces.example.default-snippets',
+            ]);
+
+        $this->query->execute($this->connection->reveal());
+
+        foreach ([
+            'sulu.modules.articles' => 'sulu.article.articles',
+            'sulu.modules.articles_product' => 'sulu.article.articles_product',
+            'sulu.global.snippets' => 'sulu.snippet.snippets',
+            'sulu.webspaces.example.default-snippets' => 'sulu.webspaces.example.snippet-areas',
+        ] as $oldContext => $newContext) {
+            $this->connection
+                ->executeStatement(
+                    Argument::containingString('UPDATE ac_activities'),
+                    ['newContext' => $newContext, 'oldContext' => $oldContext],
+                )
+                ->shouldHaveBeenCalledOnce();
+        }
+    }
+
+    public function testActivitiesAreSkippedWithoutTheActivityTable(): void
+    {
+        $this->repository->tableExists('ac_activities')->willReturn(false);
+
+        $this->query->execute($this->connection->reveal());
+
+        $this->connection
+            ->fetchFirstColumn(Argument::containingString('FROM ac_activities'), Argument::any())
             ->shouldNotHaveBeenCalled();
     }
 }

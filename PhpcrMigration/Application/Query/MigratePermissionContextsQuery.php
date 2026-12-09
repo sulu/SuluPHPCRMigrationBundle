@@ -36,6 +36,8 @@ class MigratePermissionContextsQuery implements PostMigrationQueryInterface
     private const WEBSPACE_DEFAULT_SNIPPETS_SUFFIX = '.default-snippets';
     private const WEBSPACE_SNIPPET_AREAS_SUFFIX = '.snippet-areas';
 
+    private const ACTIVITY_TABLE = 'ac_activities';
+
     public function __construct(
         private readonly EntityRepositoryInterface $entityRepository,
     ) {
@@ -46,6 +48,7 @@ class MigratePermissionContextsQuery implements PostMigrationQueryInterface
         $this->migrateArticlePermissions($connection);
         $this->migrateSnippetPermissions($connection);
         $this->migrateWebspaceSnippetAreaPermissions($connection);
+        $this->migrateActivitySecurityContexts($connection);
     }
 
     private function migrateArticlePermissions(Connection $connection): void
@@ -121,5 +124,51 @@ class MigratePermissionContextsQuery implements PostMigrationQueryInterface
                 ]
             );
         }
+    }
+
+    /**
+     * The activity list only shows activities whose security context matches a permission of the user.
+     */
+    private function migrateActivitySecurityContexts(Connection $connection): void
+    {
+        if (!$this->entityRepository->tableExists(self::ACTIVITY_TABLE)) {
+            return;
+        }
+
+        $oldContexts = $connection->fetchFirstColumn(
+            'SELECT DISTINCT resourceSecurityContext FROM ac_activities WHERE resourceSecurityContext LIKE :articlePattern OR resourceSecurityContext = :snippetContext OR resourceSecurityContext LIKE :snippetAreaPattern',
+            [
+                'articlePattern' => self::ARTICLE_OLD_PREFIX . '%',
+                'snippetContext' => self::SNIPPET_OLD_CONTEXT,
+                'snippetAreaPattern' => self::WEBSPACE_DEFAULT_SNIPPETS_PREFIX . '%' . self::WEBSPACE_DEFAULT_SNIPPETS_SUFFIX,
+            ]
+        );
+
+        foreach ($oldContexts as $oldContext) {
+            if (!\is_string($oldContext)) {
+                continue;
+            }
+
+            $connection->executeStatement(
+                'UPDATE ac_activities SET resourceSecurityContext = :newContext WHERE resourceSecurityContext = :oldContext',
+                [
+                    'newContext' => $this->getNewContext($oldContext),
+                    'oldContext' => $oldContext,
+                ]
+            );
+        }
+    }
+
+    private function getNewContext(string $oldContext): string
+    {
+        if (self::SNIPPET_OLD_CONTEXT === $oldContext) {
+            return self::SNIPPET_NEW_CONTEXT;
+        }
+
+        if (\str_starts_with($oldContext, self::ARTICLE_OLD_PREFIX)) {
+            return self::ARTICLE_NEW_PREFIX . \substr($oldContext, \strlen(self::ARTICLE_OLD_PREFIX));
+        }
+
+        return \substr($oldContext, 0, -\strlen(self::WEBSPACE_DEFAULT_SNIPPETS_SUFFIX)) . self::WEBSPACE_SNIPPET_AREAS_SUFFIX;
     }
 }
