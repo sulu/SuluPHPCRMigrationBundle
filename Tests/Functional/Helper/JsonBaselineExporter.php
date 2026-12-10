@@ -19,7 +19,6 @@ class JsonBaselineExporter
 {
     private const EXCLUDED_PREFIXES = [
         'phpcr_',
-        'ac_',
     ];
 
     private const EXCLUDED_TABLES = [
